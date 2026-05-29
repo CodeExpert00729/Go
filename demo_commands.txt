@@ -1,22 +1,22 @@
 # Health Check
 Invoke-RestMethod -Uri "http://localhost:3000/health" -Method Get
 
-# Create Order
-$body = '{"client_name":"Tesla","project_type":"Control Room","status":"Pending","delivery_date":"2026-06-10T00:00:00Z"}'
-Invoke-RestMethod -Uri "http://localhost:3000/orders" -Method Post -Headers @{"Content-Type"="application/json";"X-API-Key"="secret123"} -Body $body
+# Create Order (save the ID from response)
+$createBody = '{"client_name":"Tesla","project_type":"Control Room","status":"Pending","delivery_date":"2026-06-10T00:00:00Z"}'
+$order = Invoke-RestMethod -Uri "http://localhost:3000/orders" -Method Post -Headers @{"Content-Type"="application/json";"X-API-Key"="secret123"} -Body $createBody
 
 # Get All Orders
 Invoke-RestMethod -Uri "http://localhost:3000/orders" -Method Get -Headers @{"X-API-Key"="secret123"}
 
-# Update Order
-$body = '{"client_name":"Tesla Motors","project_type":"Control Room v2","status":"In Progress","delivery_date":"2026-06-15T00:00:00Z"}'
-Invoke-RestMethod -Uri "http://localhost:3000/orders/1" -Method Put -Headers @{"Content-Type"="application/json";"X-API-Key"="secret123"} -Body $body
+# Update Order (use the ID from created order)
+$updateBody = '{"client_name":"Tesla Motors","project_type":"Control Room v2","status":"In Progress","delivery_date":"2026-06-15T00:00:00Z"}'
+Invoke-RestMethod -Uri "http://localhost:3000/orders/$($order.id)" -Method Put -Headers @{"Content-Type"="application/json";"X-API-Key"="secret123"} -Body $updateBody
 
 # Error Test (no API key)
-try { Invoke-RestMethod -Uri "http://localhost:3000/orders" -Method Get -ErrorAction Stop } catch { "Error: Missing API key" }
+try { Invoke-RestMethod -Uri "http://localhost:3000/orders" -Method Get -ErrorAction Stop } catch { Write-Host "✓ Error caught: Missing API key" -ForegroundColor Red }
 
 # Delete Order
-Invoke-RestMethod -Uri "http://localhost:3000/orders/1" -Method Delete -Headers @{"X-API-Key"="secret123"}
+Invoke-RestMethod -Uri "http://localhost:3000/orders/$($order.id)" -Method Delete -Headers @{"X-API-Key"="secret123"}
 
 # Run Tests
 go test ./tests/... -v
