@@ -16,7 +16,7 @@ import (
 	"russ-bassett-orders-api/storage"
 )
 
-func setupTest() (*handlers.OrderHandler, *gin.Engine) {
+func setupTest() (*storage.Store, *gin.Engine) {
 	store := storage.NewStore()
 	handler := handlers.NewOrderHandler(store)
 
@@ -30,7 +30,7 @@ func setupTest() (*handlers.OrderHandler, *gin.Engine) {
 	r.PUT("/orders/:id", handler.Update)
 	r.DELETE("/orders/:id", handler.Delete)
 
-	return handler, r
+	return store, r
 }
 
 func TestCreateOrder(t *testing.T) {
@@ -84,16 +84,16 @@ func TestCreateOrderMissingFields(t *testing.T) {
 }
 
 func TestGetAllOrders(t *testing.T) {
-	handler, r := setupTest()
+	store, r := setupTest()
 
-	// First create an order
+	// First create an order directly in store
 	order := models.Order{
 		ClientName:   "Test Client",
 		ProjectType:  "Test Project",
 		Status:       models.Pending,
 		DeliveryDate: time.Now().AddDate(0, 1, 0),
 	}
-	handler.Store().Create(order)
+	store.Create(order)
 
 	req, _ := http.NewRequest("GET", "/orders", nil)
 	w := httptest.NewRecorder()
@@ -108,7 +108,7 @@ func TestGetAllOrders(t *testing.T) {
 }
 
 func TestGetOrderByID(t *testing.T) {
-	handler, r := setupTest()
+	store, r := setupTest()
 
 	// Create an order first
 	order := models.Order{
@@ -117,9 +117,9 @@ func TestGetOrderByID(t *testing.T) {
 		Status:       models.Pending,
 		DeliveryDate: time.Now().AddDate(0, 1, 0),
 	}
-	created := handler.Store().Create(order)
+	created := store.Create(order)
 
-	req, _ := http.NewRequest("GET", "/orders/"+string(rune(created.ID)), nil)
+	req, _ := http.NewRequest("GET", "/orders/1", nil)
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 
@@ -143,7 +143,7 @@ func TestGetOrderByIDNotFound(t *testing.T) {
 }
 
 func TestUpdateOrder(t *testing.T) {
-	handler, r := setupTest()
+	store, r := setupTest()
 
 	// Create an order first
 	order := models.Order{
@@ -152,7 +152,7 @@ func TestUpdateOrder(t *testing.T) {
 		Status:       models.Pending,
 		DeliveryDate: time.Now().AddDate(0, 1, 0),
 	}
-	created := handler.Store().Create(order)
+	store.Create(order) // Create order, don't need to store the result
 
 	updateData := map[string]string{
 		"client_name":   "Updated Client",
@@ -163,7 +163,7 @@ func TestUpdateOrder(t *testing.T) {
 
 	jsonData, _ := json.Marshal(updateData)
 
-	req, _ := http.NewRequest("PUT", "/orders/"+string(rune(created.ID)), bytes.NewBuffer(jsonData))
+	req, _ := http.NewRequest("PUT", "/orders/1", bytes.NewBuffer(jsonData))
 	req.Header.Set("Content-Type", "application/json")
 
 	w := httptest.NewRecorder()
@@ -180,7 +180,7 @@ func TestUpdateOrder(t *testing.T) {
 }
 
 func TestDeleteOrder(t *testing.T) {
-	handler, r := setupTest()
+	store, r := setupTest()
 
 	// Create an order first
 	order := models.Order{
@@ -189,20 +189,15 @@ func TestDeleteOrder(t *testing.T) {
 		Status:       models.Pending,
 		DeliveryDate: time.Now().AddDate(0, 1, 0),
 	}
-	created := handler.Store().Create(order)
+	created := store.Create(order)
 
-	req, _ := http.NewRequest("DELETE", "/orders/"+string(rune(created.ID)), nil)
+	req, _ := http.NewRequest("DELETE", "/orders/1", nil)
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusOK, w.Code)
 
 	// Verify order is deleted
-	_, err := handler.Store().Get(created.ID)
+	_, err := store.Get(created.ID)
 	assert.Error(t, err)
-}
-
-// Helper method to access store for testing
-func (h *handlers.OrderHandler) Store() *storage.Store {
-	return h.store
 }
