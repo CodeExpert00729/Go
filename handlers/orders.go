@@ -139,38 +139,78 @@ func (h *OrderHandler) GetByID(c *gin.Context) {
 func (h *OrderHandler) Update(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "invalid id"})
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error":   "invalid_id",
+			"message": "Order ID must be a valid integer",
+		})
 		return
 	}
 
 	var req CreateOrderRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{
-			"message": "invalid request body",
+			"error":   "invalid_request",
+			"message": "Invalid JSON request body",
 		})
 		return
 	}
 
-	parsedDate, err := time.Parse(time.RFC3339, req.DeliveryDate)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"message": "invalid delivery_date format",
-		})
-		return
-	}
-
-	order := models.Order{
-		ID:           id,
-		ClientName:   req.ClientName,
-		ProjectType:  req.ProjectType,
-		Status:       models.OrderStatus(req.Status),
-		DeliveryDate: parsedDate,
-	}
-
-	updated, err := h.store.Update(id, order)
+	// Get existing order to preserve fields not being updated
+	existing, err := h.store.Get(id)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{
-			"message": "order not found",
+			"error":   "not_found",
+			"message": "Order not found",
+		})
+		return
+	}
+
+	// Update only provided fields
+	if req.ClientName != "" {
+		existing.ClientName = req.ClientName
+	}
+	if req.ProjectType != "" {
+		existing.ProjectType = req.ProjectType
+	}
+	if req.Status != "" {
+		status := models.OrderStatus(req.Status)
+		if status != models.Pending &&
+			status != models.InProgress &&
+			status != models.Completed {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"error":   "invalid_status",
+				"message": "Status must be one of: Pending, In Progress, Completed",
+			})
+			return
+		}
+		existing.Status = status
+	}
+	if req.DeliveryDate != "" {
+		parsedDate, err := time.Parse(time.RFC3339, req.DeliveryDate)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"error":   "invalid_date_format",
+				"message": "Delivery date must be in RFC3339 format (e.g., 2026-06-10T00:00:00Z)",
+			})
+			return
+		}
+		existing.DeliveryDate = parsedDate
+	}
+
+	// Validate required fields are still present
+	if existing.ClientName == "" || existing.ProjectType == "" {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error":   "missing_required_fields",
+			"message": "Client name and project type are required",
+		})
+		return
+	}
+
+	updated, err := h.store.Update(id, existing)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{
+			"error":   "not_found",
+			"message": "Order not found",
 		})
 		return
 	}
